@@ -6,6 +6,10 @@ A lightweight installable web-app shell that embeds `https://pw.eduvibe.cc.cd/`,
 
 Serve this directory over HTTP (for example, `python3 -m http.server 8000`) and open `http://localhost:8000`.
 
+## Download the web app from GitHub Actions
+
+Open the **Package Eduvibe Web App** workflow under **Actions** and select **Run workflow** on the `Pw` branch. When it completes, download the `Eduvibe-Webapp` artifact from that run. Changes to the web app files on `Pw` also create a fresh artifact automatically.
+
 ## Android app
 
 The Android project is in `app/`. It builds an installable debug APK with `gradle :app:assembleDebug` (Android SDK and Gradle 8.9 required). The GitHub Actions workflow builds the APK and attaches it as a downloadable workflow artifact.
