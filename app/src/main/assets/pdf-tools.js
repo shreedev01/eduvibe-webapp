@@ -10,12 +10,12 @@
     menu: null,
     canvas: null,
     context: null,
-    strokes: [],
+    markHistory: [],
     activeStroke: null,
+    tool: "pan",
     pdfUrl: "",
     penColor: "#e11d48",
     reading: true,
-    drawing: false,
     inverted: false,
     ppt: false,
     light: 100,
@@ -33,6 +33,9 @@
     close: '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>',
     read: '<svg viewBox="0 0 24 24"><path d="M3 4h6a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H3zM21 4h-6a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h6z"/></svg>',
     draw: '<svg viewBox="0 0 24 24"><path d="m14 5 5 5M3 21l4.5-1 12-12a2.1 2.1 0 0 0-3-3l-12 12z"/></svg>',
+    erase: '<svg viewBox="0 0 24 24"><path d="m7 21-4-4a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-7 7H7Z"/><path d="m5 13 6 6M14 21h7"/></svg>',
+    undo: '<svg viewBox="0 0 24 24"><path d="M3 7v6h6M4 13a8 8 0 1 0 2-5"/></svg>',
+    clear: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>',
     invert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z"/></svg>',
     full: '<svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>',
     download: '<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5m-5 5V3"/></svg>',
@@ -96,15 +99,19 @@
       #edu-pdf-root * { box-sizing:border-box; }
       #edu-pdf-frame { position:absolute; inset:54px 0 0; width:100%; height:calc(100% - 54px); border:0; background:#fff; }
       #edu-pdf-root.ppt-mode #edu-pdf-frame { inset:60px 3vw 8px; width:94vw; height:calc(100% - 68px); border-radius:9px; box-shadow:0 8px 30px #0009; }
-      #edu-pdf-toolbar { position:absolute; z-index:8; inset:0 0 auto; height:54px; display:flex; align-items:center; justify-content:space-between; gap:5px; padding:0 8px; background:rgba(24,24,27,.96); box-shadow:0 2px 10px #0005; }
+      #edu-pdf-toolbar { position:absolute; z-index:8; inset:0 0 auto; height:54px; display:flex; align-items:center; justify-content:space-between; gap:5px; padding:0 8px; background:rgba(24,24,27,.97); box-shadow:0 2px 10px #0005; }
       .edu-pdf-group { display:flex; align-items:center; gap:3px; }
       .edu-pdf-button { display:inline-flex; align-items:center; justify-content:center; min-width:38px; height:38px; padding:0 8px; border:0; border-radius:11px; color:#f4f4f5; background:transparent; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
       .edu-pdf-button:active,.edu-pdf-button.active { color:#18181b; background:#fbbf24; }
+      .edu-pdf-button:disabled { opacity:.4; cursor:default; }
+      #edu-pdf-brand { display:flex; align-items:center; gap:7px; color:#fff; font-weight:650; white-space:nowrap; }
+      #edu-pdf-brand-mark { display:block; width:32px; height:32px; border-radius:9px; object-fit:cover; background:#fff; }
+      #edu-pdf-brand-label { color:#e4e4e7; font-size:12px; font-weight:600; }
       .edu-pdf-button svg,.edu-pdf-menu-item svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
       #edu-pdf-color-wrap { position:relative; display:grid; width:36px; height:36px; place-items:center; }
       #edu-pdf-color-dot { width:21px; height:21px; border:2px solid #fff; border-radius:50%; background:#e11d48; }
       #edu-pdf-color-picker { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
-      #edu-pdf-menu { position:absolute; z-index:10; top:60px; left:8px; display:none; width:min(235px,calc(100vw - 24px)); padding:6px; border:1px solid #ffffff20; border-radius:14px; background:rgba(24,24,27,.98); box-shadow:0 8px 28px #0008; }
+      #edu-pdf-menu { position:absolute; z-index:10; top:60px; left:8px; display:none; width:min(260px,calc(100vw - 24px)); max-height:calc(100vh - 76px); max-height:calc(100dvh - 76px); overflow-y:auto; overscroll-behavior:contain; padding:6px; border:1px solid #ffffff20; border-radius:14px; background:rgba(24,24,27,.98); box-shadow:0 8px 28px #0008; }
       #edu-pdf-menu.open { display:grid; gap:2px; }
       .edu-pdf-menu-item { display:flex; align-items:center; gap:11px; width:100%; min-height:42px; padding:8px 11px; border:0; border-radius:10px; color:#f4f4f5; background:transparent; text-align:left; font:inherit; cursor:pointer; }
       .edu-pdf-menu-item:active,.edu-pdf-menu-item.active { color:#fbbf24; background:#f59e0b26; }
@@ -136,9 +143,24 @@
   }
 
   function setDrawing(enabled) {
-    state.drawing = enabled;
+    state.tool = enabled ? "pen" : "pan";
+    state.canvas.classList.toggle("drawing", enabled || state.tool === "eraser");
+    state.root.querySelectorAll('[data-action="draw"]').forEach((button) => button.classList.toggle("active", state.tool === "pen"));
+    state.root.querySelectorAll('[data-action="erase"]').forEach((button) => button.classList.toggle("active", state.tool === "eraser"));
+  }
+
+  function setEraser(enabled) {
+    state.tool = enabled ? "eraser" : "pan";
     state.canvas.classList.toggle("drawing", enabled);
-    state.root.querySelectorAll('[data-action="draw"]').forEach((button) => button.classList.toggle("active", enabled));
+    state.root.querySelectorAll('[data-action="draw"]').forEach((button) => button.classList.toggle("active", false));
+    state.root.querySelectorAll('[data-action="erase"]').forEach((button) => button.classList.toggle("active", enabled));
+  }
+
+  function updateUndoButtons() {
+    const disabled = state.markHistory.length === 0;
+    state.root.querySelectorAll('[data-action="undo"]').forEach((button) => {
+      button.disabled = disabled;
+    });
   }
 
   function setReading(enabled) {
@@ -163,7 +185,7 @@
 
   function setCanvasSize() {
     if (!state.canvas) return;
-    const ratio = Math.max(1, window.devicePixelRatio || 1);
+    const ratio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
     const width = window.innerWidth;
     const height = Math.max(1, window.innerHeight - 54);
     state.canvas.width = Math.round(width * ratio);
@@ -172,56 +194,100 @@
     state.canvas.style.height = `${height}px`;
     state.context = state.canvas.getContext("2d");
     state.context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    redrawStrokes();
+    redrawMarks();
   }
 
-  function redrawStrokes() {
+  function drawPath(points, color, width, erase = false) {
+    if (points.length === 0) return;
+    state.context.beginPath();
+    state.context.lineCap = "round";
+    state.context.lineJoin = "round";
+    state.context.lineWidth = width;
+    state.context.strokeStyle = color;
+    state.context.globalCompositeOperation = erase ? "destination-out" : "source-over";
+    state.context.moveTo(points[0].x, points[0].y);
+    if (points.length === 1) {
+      state.context.lineTo(points[0].x + 0.1, points[0].y + 0.1);
+    } else {
+      for (let index = 1; index < points.length; index += 1) {
+        state.context.lineTo(points[index].x, points[index].y);
+      }
+    }
+    state.context.stroke();
+    state.context.globalCompositeOperation = "source-over";
+  }
+
+  function redrawMarks() {
     if (!state.context) return;
     state.context.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    for (const stroke of state.strokes) {
-      if (stroke.points.length < 2) continue;
-      state.context.beginPath();
-      state.context.strokeStyle = stroke.color;
-      state.context.lineWidth = 2.8;
-      state.context.lineCap = "round";
-      state.context.lineJoin = "round";
-      state.context.moveTo(stroke.points[0].x, stroke.points[0].y);
-      for (let index = 1; index < stroke.points.length; index += 1) {
-        state.context.lineTo(stroke.points[index].x, stroke.points[index].y);
+    for (const action of state.markHistory) {
+      if (action.type === "clear") {
+        state.context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      } else {
+        drawPath(action.points, action.color || "#000", action.width, action.type === "erase");
       }
-      state.context.stroke();
     }
   }
 
   function addDrawingHandlers() {
     state.canvas.addEventListener("pointerdown", (event) => {
-      if (!state.drawing) return;
+      if (state.tool === "pan") return;
       event.preventDefault();
       state.canvas.setPointerCapture(event.pointerId);
-      state.activeStroke = { color: state.penColor, points: [] };
-      state.strokes.push(state.activeStroke);
+      const erasing = state.tool === "eraser";
+      state.activeStroke = {
+        type: erasing ? "erase" : "draw",
+        color: state.penColor,
+        width: erasing ? 26 : 2.8,
+        points: []
+      };
+      state.markHistory.push(state.activeStroke);
       const point = { x: event.clientX, y: event.clientY - 54 };
       state.activeStroke.points.push(point);
-      state.context.beginPath();
-      state.context.strokeStyle = state.penColor;
-      state.context.lineWidth = 2.8;
-      state.context.lineCap = "round";
-      state.context.lineJoin = "round";
-      state.context.moveTo(point.x, point.y);
+      drawPath(state.activeStroke.points, state.activeStroke.color, state.activeStroke.width, erasing);
+      updateUndoButtons();
     });
 
     state.canvas.addEventListener("pointermove", (event) => {
-      if (!state.drawing || !state.activeStroke) return;
+      if (!state.activeStroke) return;
       event.preventDefault();
-      const point = { x: event.clientX, y: event.clientY - 54 };
-      state.activeStroke.points.push(point);
-      state.context.lineTo(point.x, point.y);
-      state.context.stroke();
+      const coalesced = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
+      const samples = coalesced.length ? coalesced : [event];
+      for (const sample of samples) {
+        const point = { x: sample.clientX, y: sample.clientY - 54 };
+        const previous = state.activeStroke.points[state.activeStroke.points.length - 1];
+        if (Math.hypot(point.x - previous.x, point.y - previous.y) < 1.5) continue;
+        state.activeStroke.points.push(point);
+        drawPath([previous, point], state.activeStroke.color, state.activeStroke.width, state.activeStroke.type === "erase");
+      }
     });
 
-    const finishStroke = () => { state.activeStroke = null; };
+    const finishStroke = () => {
+      state.activeStroke = null;
+      updateUndoButtons();
+    };
     state.canvas.addEventListener("pointerup", finishStroke);
     state.canvas.addEventListener("pointercancel", finishStroke);
+  }
+
+  function undoMark() {
+    if (!state.markHistory.length) return;
+    state.markHistory.pop();
+    state.activeStroke = null;
+    redrawMarks();
+    updateUndoButtons();
+  }
+
+  function clearMarks() {
+    if (!state.markHistory.length) {
+      notify("There are no marks to clear.");
+      return;
+    }
+    state.markHistory.push({ type: "clear" });
+    state.activeStroke = null;
+    redrawMarks();
+    updateUndoButtons();
+    notify("Marks cleared. Tap Undo to restore them.");
   }
 
   function closeViewer(fromHistory = false) {
@@ -233,8 +299,9 @@
     state.canvas = null;
     state.context = null;
     state.menu = null;
-    state.strokes = [];
+    state.markHistory = [];
     state.activeStroke = null;
+    state.tool = "pan";
     state.pdfUrl = "";
     setOrientation(false);
     if (!fromHistory && history.state?.eduPdfViewer) history.back();
@@ -319,15 +386,20 @@
       state.menu.classList.toggle("open");
     });
     const closeButton = makeButton("Close PDF", svg.close, () => closeViewer());
-    left.append(menuButton, closeButton);
+    const brand = document.createElement("div");
+    brand.id = "edu-pdf-brand";
+    brand.innerHTML = '<img id="edu-pdf-brand-mark" src="__EDUVIBE_PW_LOGO__" alt="PW logo"><span id="edu-pdf-brand-label">PDF</span>';
+    left.append(menuButton, closeButton, brand);
 
     const right = document.createElement("div");
     right.className = "edu-pdf-group";
-    const readButton = makeButton("Reading mode", svg.read, () => setReading(!state.reading));
-    readButton.dataset.action = "read";
-    readButton.classList.toggle("active", state.reading);
-    const drawButton = makeButton("Write or draw", svg.draw, () => setDrawing(!state.drawing));
+    const undoButton = makeButton("Undo last mark", svg.undo, undoMark);
+    undoButton.dataset.action = "undo";
+    undoButton.disabled = true;
+    const drawButton = makeButton("Write or draw", svg.draw, () => setDrawing(state.tool !== "pen"));
     drawButton.dataset.action = "draw";
+    const eraseButton = makeButton("Erase marks", svg.erase, () => setEraser(state.tool !== "eraser"));
+    eraseButton.dataset.action = "erase";
     const colorWrap = document.createElement("label");
     colorWrap.id = "edu-pdf-color-wrap";
     colorWrap.title = "Pen color";
@@ -341,14 +413,10 @@
     colorPicker.addEventListener("input", (event) => {
       state.penColor = event.target.value;
       colorDot.style.background = state.penColor;
-      if (!state.drawing) setDrawing(true);
+      if (state.tool !== "pen") setDrawing(true);
     });
     colorWrap.append(colorDot, colorPicker);
-    const invertButton = makeButton("Invert PDF colors", svg.invert, () => setInvert(!state.inverted));
-    invertButton.dataset.action = "invert";
-    const fullscreenButton = makeButton("Fullscreen", svg.full, fullScreen);
-    const downloadButton = makeButton("Download PDF", svg.download, downloadPdf);
-    right.append(readButton, drawButton, colorWrap, invertButton, fullscreenButton, downloadButton);
+    right.append(undoButton, drawButton, eraseButton, colorWrap);
     toolbar.append(left, right);
     root.append(toolbar);
 
@@ -360,12 +428,15 @@
       createMenuItem("Scroll Mode", svg.scroll, "scroll", () => setPpt(false)),
       document.createElement("div"),
       createMenuItem("Full Screen", svg.full, "fullscreen", fullScreen),
+      createMenuItem("Invert / White PDF", svg.invert, "invert", () => setInvert(!state.inverted)),
+      createMenuItem("Download PDF", svg.download, "download", downloadPdf),
       createMenuItem("Print", svg.print, "print", printPdf),
       createMenuItem("Reading Mode", svg.read, "read", () => setReading(!state.reading)),
-      createMenuItem("Write / Draw", svg.draw, "draw", () => setDrawing(!state.drawing)),
-      createMenuItem("Pen Color", svg.palette, "color", () => colorPicker.click()),
-      createMenuItem("Invert / White PDF", svg.invert, "invert", () => setInvert(!state.inverted)),
-      createMenuItem("Download PDF", svg.download, "download", downloadPdf)
+      createMenuItem("Write / Draw", svg.draw, "draw", () => setDrawing(state.tool !== "pen")),
+      createMenuItem("Erase marks", svg.erase, "erase", () => setEraser(state.tool !== "eraser")),
+      createMenuItem("Undo last mark", svg.undo, "undo", undoMark),
+      createMenuItem("Clear all marks", svg.clear, "clear", clearMarks),
+      createMenuItem("Pen Color", svg.palette, "color", () => colorPicker.click())
     );
     menu.children[2].className = "edu-pdf-menu-divider";
     root.append(menu);
@@ -519,12 +590,16 @@
 
   window.addEventListener("popstate", () => {
     if (state.root) closeViewer(true);
-    if (state.menu) state.menu.classList.remove("open");
+    if (state.menu?.classList.contains("open")) {
+      state.menu.classList.remove("open");
+    } else if (state.root) {
+      closeViewer();
+    }
   });
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
-    if (state.menu) state.menu.classList.remove("open");
+    if (state.menu?.classList.contains("open")) state.menu.classList.remove("open");
     else if (state.root) closeViewer();
     if (state.lightPanel) state.lightPanel.classList.remove("open");
   });

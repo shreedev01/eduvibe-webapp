@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.util.Base64;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -201,10 +202,25 @@ public final class MainActivity extends Activity {
             while ((count = input.read(buffer)) != -1) {
                 output.write(buffer, 0, count);
             }
-            String script = new String(output.toByteArray(), StandardCharsets.UTF_8);
+            byte[] logo = readAsset("pw-logo.png");
+            String logoDataUrl = "data:image/png;base64," + Base64.encodeToString(logo, Base64.NO_WRAP);
+            String script = new String(output.toByteArray(), StandardCharsets.UTF_8)
+                    .replace("__EDUVIBE_PW_LOGO__", logoDataUrl);
             view.evaluateJavascript(script, null);
         } catch (IOException exception) {
             Log.e(TAG, "Unable to load the in-app PDF tools.", exception);
+        }
+    }
+
+    private byte[] readAsset(String name) throws IOException {
+        try (InputStream input = getAssets().open(name);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+            return output.toByteArray();
         }
     }
 
