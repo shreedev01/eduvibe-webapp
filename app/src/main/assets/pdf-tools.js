@@ -396,15 +396,22 @@
     const undoButton = makeButton("Undo last mark", svg.undo, undoMark);
     undoButton.dataset.action = "undo";
     undoButton.disabled = true;
-    const drawButton = makeButton("Write or draw", svg.draw, () => setDrawing(state.tool !== "pen"));
-    drawButton.dataset.action = "draw";
-    const eraseButton = makeButton("Erase marks", svg.erase, () => setEraser(state.tool !== "eraser"));
-    eraseButton.dataset.action = "erase";
-    const colorWrap = document.createElement("label");
+    right.append(undoButton);
+    toolbar.append(left, right);
+    root.append(toolbar);
+
+    const menu = document.createElement("div");
+    menu.id = "edu-pdf-menu";
+    state.menu = menu;
+    const colorItem = document.createElement("label");
+    colorItem.className = "edu-pdf-menu-item";
+    colorItem.title = "Pen color";
+    colorItem.innerHTML = `${svg.palette}<span>Pen Color</span>`;
+    const colorWrap = document.createElement("span");
     colorWrap.id = "edu-pdf-color-wrap";
-    colorWrap.title = "Pen color";
     const colorDot = document.createElement("span");
     colorDot.id = "edu-pdf-color-dot";
+    colorDot.style.background = state.penColor;
     const colorPicker = document.createElement("input");
     colorPicker.id = "edu-pdf-color-picker";
     colorPicker.type = "color";
@@ -416,13 +423,7 @@
       if (state.tool !== "pen") setDrawing(true);
     });
     colorWrap.append(colorDot, colorPicker);
-    right.append(undoButton, drawButton, eraseButton, colorWrap);
-    toolbar.append(left, right);
-    root.append(toolbar);
-
-    const menu = document.createElement("div");
-    menu.id = "edu-pdf-menu";
-    state.menu = menu;
+    colorItem.append(colorWrap);
     menu.append(
       createMenuItem("PPT Mode", svg.ppt, "ppt", () => setPpt(true)),
       createMenuItem("Scroll Mode", svg.scroll, "scroll", () => setPpt(false)),
@@ -436,7 +437,7 @@
       createMenuItem("Erase marks", svg.erase, "erase", () => setEraser(state.tool !== "eraser")),
       createMenuItem("Undo last mark", svg.undo, "undo", undoMark),
       createMenuItem("Clear all marks", svg.clear, "clear", clearMarks),
-      createMenuItem("Pen Color", svg.palette, "color", () => colorPicker.click())
+      colorItem
     );
     menu.children[2].className = "edu-pdf-menu-divider";
     root.append(menu);
