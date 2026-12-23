@@ -4,9 +4,11 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -24,19 +26,27 @@ import android.widget.Toast;
 
 import androidx.browser.customtabs.CustomTabsIntent;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import org.json.JSONObject;
+
 public final class MainActivity extends Activity {
     private static final String HOME_URL = "https://pw.eduvibe.cc.cd/";
     private static final String SITE_ORIGIN_HOST = "pw.eduvibe.cc.cd";
+    private static final String TAG = "Eduvibe";
 
     private WebView webView;
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private int previousSystemUiVisibility;
     private boolean chromeFallbackShown;
+    private boolean chromeFallbackDialogShowing;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,17 +74,29 @@ public final class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                String url = request.getUrl().toString();
+                Uri uri = request.getUrl();
+                String url = uri.toString();
                 if (request.isForMainFrame()) {
                     chromeFallbackShown = false;
                 }
+                if ("median".equalsIgnoreCase(uri.getScheme())) {
+                    handleMedianCommand(uri);
+                    return true;
+                }
                 if (isPdf(url)) {
-                    downloadPdf(url);
+                    openPdfViewer(url, true);
                     return true;
                 }
 
-                String scheme = request.getUrl().getScheme();
+                String scheme = uri.getScheme();
                 return !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme));
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (!isEduvibeUrl(Uri.parse(url))) return;
+                injectPdfTools(view);
             }
         });
 
@@ -82,11 +104,13 @@ public final class MainActivity extends Activity {
             @Override
             public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
                 String message = consoleMessage.message();
-                if (!chromeFallbackShown
-                        && (message.contains("6001")
-                        || message.contains("REQUESTED_KEY_SYSTEM_CONFIG_UNAVAILABLE"))) {
+                if (!chromeFallbackShown && isShakaDrmError(message)) {
                     chromeFallbackShown = true;
-                    webView.post(MainActivity.this::showChromeFallback);
+                    webView.post(() -> webView.evaluateJavascript(
+                            "(function(){if(window.EduvibePdfViewer){window.EduvibePdfViewer.showChromeFallback();return true;}return false;})()",
+                            result -> {
+                                if (!"true".equals(result)) showChromeFallback();
+                            }));
                 }
                 return super.onConsoleMessage(consoleMessage);
             }
@@ -149,9 +173,9 @@ public final class MainActivity extends Activity {
 
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
             if (isPdf(url) || "application/pdf".equalsIgnoreCase(mimeType)) {
-                downloadPdf(url);
+                openPdfViewer(url, true);
             } else {
-                Toast.makeText(this, "Only PDF downloads are opened outside Eduvibe.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "This download type is not supported in the app.", Toast.LENGTH_LONG).show();
             }
         });
 
@@ -159,41 +183,152 @@ public final class MainActivity extends Activity {
         webView.loadUrl(HOME_URL);
     }
 
-    private void showChromeFallback() {
-        String lessonUrl = webView.getUrl();
-        if (lessonUrl == null || isFinishing()) {
+    private boolean isShakaDrmError(String message) {
+        if (message == null) return false;
+        String normalized = message.toLowerCase(Locale.ROOT);
+        return normalized.contains("requested_key_system_config_unavailable")
+                || (normalized.contains("6001")
+                && (normalized.contains("shaka")
+                || normalized.contains("drm")
+                || normalized.contains("key system")));
+    }
+
+    private void injectPdfTools(WebView view) {
+        try (InputStream input = getAssets().open("pdf-tools.js");
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+            String script = new String(output.toByteArray(), StandardCharsets.UTF_8);
+            view.evaluateJavascript(script, null);
+        } catch (IOException exception) {
+            Log.e(TAG, "Unable to load the in-app PDF tools.", exception);
+        }
+    }
+
+    private void openPdfViewer(String url, boolean knownPdfMimeType) {
+        if (url == null || !isSecureUrl(url) || (!knownPdfMimeType && !isPdf(url))) {
+            Toast.makeText(this, "This PDF link cannot be opened in the app.", Toast.LENGTH_LONG).show();
             return;
         }
 
+        String script = "window.EduvibePdfViewer && window.EduvibePdfViewer.open("
+                + JSONObject.quote(url) + ")";
+        webView.evaluateJavascript(script, result -> {
+            if (!"true".equals(result)) downloadPdf(url);
+        });
+    }
+
+    private void handleMedianCommand(Uri uri) {
+        String currentUrl = webView.getUrl();
+        if (currentUrl == null || !isEduvibeUrl(Uri.parse(currentUrl))) return;
+
+        String host = uri.getHost();
+        String path = uri.getPath();
+        if ("share".equalsIgnoreCase(host) && "/downloadFile".equals(path)) {
+            downloadPdf(uri.getQueryParameter("url"));
+        } else if ("window".equalsIgnoreCase(host) && "/open".equals(path)) {
+            String mode = uri.getQueryParameter("mode");
+            String url = uri.getQueryParameter("url");
+            if ("appbrowser".equals(mode) && isEduvibeUrl(Uri.parse(url == null ? "" : url))) {
+                openChromeView(url);
+            } else {
+                Toast.makeText(this, "This link cannot be opened outside the app.", Toast.LENGTH_LONG).show();
+            }
+        } else if ("screen".equalsIgnoreCase(host) && "/setOrientation".equals(path)) {
+            String orientation = uri.getQueryParameter("orientation");
+            setRequestedOrientation("landscape".equalsIgnoreCase(orientation)
+                    ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        }
+    }
+
+    private void showChromeFallback() {
+        if (chromeFallbackDialogShowing) return;
+        String lessonUrl = webView.getUrl();
+        if (lessonUrl == null || isFinishing() || !isEduvibeUrl(Uri.parse(lessonUrl))) {
+            return;
+        }
+
+        chromeFallbackDialogShowing = true;
         new AlertDialog.Builder(this)
                 .setTitle("Play this lesson")
-                .setMessage("This lesson's DRM isn't available in the in-app player. Open it in Chrome's in-app viewer?")
+                .setMessage("This lesson could not play in the WebView. Try Chrome's in-app view?")
                 .setNegativeButton("Stay here", null)
                 .setPositiveButton("Play in Chrome view", (dialog, which) -> openChromeView(lessonUrl))
+                .setOnDismissListener(dialog -> chromeFallbackDialogShowing = false)
                 .show();
     }
 
     private void openChromeView(String url) {
+        if (url == null || !isEduvibeUrl(Uri.parse(url))) {
+            Toast.makeText(this, "Only Eduvibe lessons can open in Chrome view.", Toast.LENGTH_LONG).show();
+            return;
+        }
         CustomTabsIntent customTab = new CustomTabsIntent.Builder()
                 .setShowTitle(false)
                 .setUrlBarHidingEnabled(true)
                 .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
                 .build();
+        customTab.intent.setPackage("com.android.chrome");
+        if (customTab.intent.resolveActivity(getPackageManager()) == null) {
+            Toast.makeText(this, "Chrome's in-app view is not available on this device.", Toast.LENGTH_LONG).show();
+            return;
+        }
         customTab.launchUrl(this, Uri.parse(url));
     }
 
     private boolean isPdf(String url) {
-        String path = Uri.parse(url).getPath();
-        return path != null && path.toLowerCase(Locale.ROOT).endsWith(".pdf");
+        if (url == null || url.isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(url);
+            String path = uri.getPath();
+            String type = uri.getQueryParameter("type");
+            String contentType = uri.getQueryParameter("content-type");
+            String mimeType = uri.getQueryParameter("mimeType");
+            return (path != null && path.toLowerCase(Locale.ROOT).endsWith(".pdf"))
+                    || containsPdfMimeType(type)
+                    || containsPdfMimeType(contentType)
+                    || containsPdfMimeType(mimeType);
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    private boolean containsPdfMimeType(String value) {
+        return value != null && ("pdf".equalsIgnoreCase(value)
+                || "application/pdf".equalsIgnoreCase(value));
+    }
+
+    private boolean isSecureUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(url);
+            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null;
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    private boolean isEduvibeUrl(Uri uri) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) return false;
+        String host = uri.getHost();
+        return host != null && (host.equalsIgnoreCase(SITE_ORIGIN_HOST)
+                || host.toLowerCase(Locale.ROOT).endsWith(".eduvibe.cc.cd"));
     }
 
     private boolean isEduvibeOrigin(Uri origin) {
-        return "https".equalsIgnoreCase(origin.getScheme())
-                && SITE_ORIGIN_HOST.equalsIgnoreCase(origin.getHost())
+        return isEduvibeUrl(origin)
                 && (origin.getPort() == -1 || origin.getPort() == 443);
     }
 
     private void downloadPdf(String url) {
+        if (!isSecureUrl(url)) {
+            Toast.makeText(this, "This PDF link cannot be downloaded securely.", Toast.LENGTH_LONG).show();
+            return;
+        }
         try {
             DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
             request.setTitle("Eduvibe PDF");
@@ -211,6 +346,10 @@ public final class MainActivity extends Activity {
 
             DownloadManager manager =
                     (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            if (manager == null) {
+                Toast.makeText(this, "Downloads are unavailable on this device.", Toast.LENGTH_LONG).show();
+                return;
+            }
             manager.enqueue(request);
             Toast.makeText(this, "PDF downloading. Open it from the download notification.", Toast.LENGTH_LONG).show();
         } catch (IllegalArgumentException | SecurityException exception) {
@@ -223,7 +362,9 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        ((ViewGroup) fullscreenView.getParent()).removeView(fullscreenView);
+        if (fullscreenView.getParent() instanceof ViewGroup) {
+            ((ViewGroup) fullscreenView.getParent()).removeView(fullscreenView);
+        }
         fullscreenView = null;
         webView.setVisibility(View.VISIBLE);
         getWindow().getDecorView().setSystemUiVisibility(previousSystemUiVisibility);
@@ -247,6 +388,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (webView != null) {
+            webView.stopLoading();
             webView.destroy();
         }
         super.onDestroy();
