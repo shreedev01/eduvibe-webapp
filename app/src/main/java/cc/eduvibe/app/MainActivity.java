@@ -1,6 +1,7 @@
 package cc.eduvibe.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.net.Uri;
@@ -10,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.CookieManager;
+import android.webkit.ConsoleMessage;
 import android.webkit.DownloadListener;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
@@ -19,6 +21,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+
+import androidx.browser.customtabs.CustomTabsIntent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +36,7 @@ public final class MainActivity extends Activity {
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private int previousSystemUiVisibility;
+    private boolean chromeFallbackShown;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,6 +65,9 @@ public final class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
+                if (request.isForMainFrame()) {
+                    chromeFallbackShown = false;
+                }
                 if (isPdf(url)) {
                     downloadPdf(url);
                     return true;
@@ -71,6 +79,18 @@ public final class MainActivity extends Activity {
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
+                String message = consoleMessage.message();
+                if (!chromeFallbackShown
+                        && (message.contains("6001")
+                        || message.contains("REQUESTED_KEY_SYSTEM_CONFIG_UNAVAILABLE"))) {
+                    chromeFallbackShown = true;
+                    webView.post(MainActivity.this::showChromeFallback);
+                }
+                return super.onConsoleMessage(consoleMessage);
+            }
+
             @Override
             public void onPermissionRequest(PermissionRequest request) {
                 if (!isEduvibeOrigin(request.getOrigin())) {
@@ -137,6 +157,29 @@ public final class MainActivity extends Activity {
 
         setContentView(webView);
         webView.loadUrl(HOME_URL);
+    }
+
+    private void showChromeFallback() {
+        String lessonUrl = webView.getUrl();
+        if (lessonUrl == null || isFinishing()) {
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Play this lesson")
+                .setMessage("This lesson's DRM isn't available in the in-app player. Open it in Chrome's in-app viewer?")
+                .setNegativeButton("Stay here", null)
+                .setPositiveButton("Play in Chrome view", (dialog, which) -> openChromeView(lessonUrl))
+                .show();
+    }
+
+    private void openChromeView(String url) {
+        CustomTabsIntent customTab = new CustomTabsIntent.Builder()
+                .setShowTitle(false)
+                .setUrlBarHidingEnabled(true)
+                .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                .build();
+        customTab.launchUrl(this, Uri.parse(url));
     }
 
     private boolean isPdf(String url) {

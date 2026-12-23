@@ -10,7 +10,7 @@ Serve this directory over HTTP (for example, `python3 -m http.server 8000`) and 
 
 The Android project is in `app/`. It builds an installable debug APK with `gradle :app:assembleDebug` (Android SDK and Gradle 8.9 required). The GitHub Actions workflow builds the APK and attaches it as a downloadable workflow artifact.
 
-The app loads Eduvibe directly in Android WebView, keeps web navigation in the app, supports fullscreen video and pinch zoom, and sends PDF downloads to Android's Downloads flow. It requests internet access only; location, camera, and microphone are denied. Protected-media ID is allowed only for Eduvibe so the browser can attempt authorized DRM playback; this does not bypass DRM or guarantee the site's player supports WebView. Shaka error 6001 means the requested DRM key system isn't available in the browser engine. Update Android System WebView and Chrome; if it persists, this device's WebView may not support Eduvibe's required DRM.
+The app loads Eduvibe directly in Android WebView, keeps web navigation in the app, supports fullscreen video and pinch zoom, and sends PDF downloads to Android's Downloads flow. It requests internet access only; location, camera, and microphone are denied. Protected-media ID is allowed only for Eduvibe so the browser can attempt authorized DRM playback; this does not bypass DRM or guarantee the site's player supports WebView. If Shaka reports error 6001, the app offers to open only the current lesson in a Chrome Custom Tab. That in-app browser view has Chrome's compact toolbar until video fullscreen; it does not switch to the full Chrome app.
 
 ## Browser and site limitations
 
