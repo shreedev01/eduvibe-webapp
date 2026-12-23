@@ -20,11 +20,13 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
     private static final String HOME_URL = "https://pw.eduvibe.cc.cd/";
-    private static final String SITE_ORIGIN = "https://pw.eduvibe.cc.cd";
+    private static final String SITE_ORIGIN_HOST = "pw.eduvibe.cc.cd";
 
     private WebView webView;
     private View fullscreenView;
@@ -71,13 +73,21 @@ public final class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                String[] resources = request.getResources();
-                if (SITE_ORIGIN.equals(request.getOrigin().toString())
-                        && resources.length == 1
-                        && PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(resources[0])) {
-                    request.grant(resources);
-                } else {
+                if (!isEduvibeOrigin(request.getOrigin())) {
                     request.deny();
+                    return;
+                }
+
+                List<String> approvedResources = new ArrayList<>();
+                for (String resource : request.getResources()) {
+                    if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(resource)) {
+                        approvedResources.add(resource);
+                    }
+                }
+                if (approvedResources.isEmpty()) {
+                    request.deny();
+                } else {
+                    request.grant(approvedResources.toArray(new String[0]));
                 }
             }
 
@@ -132,6 +142,12 @@ public final class MainActivity extends Activity {
     private boolean isPdf(String url) {
         String path = Uri.parse(url).getPath();
         return path != null && path.toLowerCase(Locale.ROOT).endsWith(".pdf");
+    }
+
+    private boolean isEduvibeOrigin(Uri origin) {
+        return "https".equalsIgnoreCase(origin.getScheme())
+                && SITE_ORIGIN_HOST.equalsIgnoreCase(origin.getHost())
+                && (origin.getPort() == -1 || origin.getPort() == 443);
     }
 
     private void downloadPdf(String url) {
