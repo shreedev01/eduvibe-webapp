@@ -1,0 +1,17 @@
+{
+  "name": "Eduvibe Study Space",
+  "short_name": "Eduvibe",
+  "description": "A focused in-app study space for Eduvibe.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#10131b",
+  "theme_color": "#10131b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

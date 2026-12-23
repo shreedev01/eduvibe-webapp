@@ -1,0 +1,260 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #10131b;
+  color: #f4f6fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --bar-height: 68px;
+  --muted: #9da5b7;
+  --accent: #a9f06b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: #0c0f16;
+}
+
+.topbar {
+  z-index: 1;
+  display: flex;
+  flex: 0 0 var(--bar-height);
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 22px;
+  border-bottom: 1px solid #252a36;
+  background: #151923;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand-mark,
+.loading-mark {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: #19250e;
+  font-size: 23px;
+  font-weight: 850;
+  line-height: 1;
+}
+
+.brand-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.brand-copy strong {
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+
+.brand-copy span {
+  color: #8790a3;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.17em;
+}
+
+.topbar-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b6bdcc;
+  font-size: 12px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px #a9f06b77;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #d7dce7;
+  cursor: pointer;
+  font-size: 21px;
+  line-height: 1;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.icon-button:hover,
+.icon-button:focus-visible {
+  border-color: #3a4150;
+  background: #222734;
+  outline: none;
+}
+
+.zoom-level {
+  min-width: 42px;
+  color: #b9c0cf;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 7px;
+  background: #343a48;
+}
+
+.fullscreen-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.portal {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: #f7f8fa;
+}
+
+.portal iframe {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+  transform-origin: top left;
+}
+
+.portal-loading {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #f7f8fa;
+  color: #596173;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.loading-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  font-size: 29px;
+  animation: breathe 1.1s ease-in-out infinite alternate;
+}
+
+.portal-loaded .portal-loading {
+  display: none;
+}
+
+.app-shell:fullscreen {
+  background: #0c0f16;
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+}
+
+@media (max-width: 560px) {
+  :root {
+    --bar-height: 58px;
+  }
+
+  .topbar {
+    gap: 10px;
+    padding: 0 12px;
+  }
+
+  .topbar-status {
+    display: none;
+  }
+
+  .brand-mark {
+    width: 31px;
+    height: 31px;
+    border-radius: 10px;
+  }
+
+  .toolbar {
+    gap: 1px;
+  }
+
+  .icon-button {
+    width: 32px;
+    height: 34px;
+  }
+
+  .toolbar-divider {
+    margin: 0 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
