@@ -6,6 +6,12 @@ A lightweight installable web-app shell that embeds `https://pw.eduvibe.cc.cd/`,
 
 Serve this directory over HTTP (for example, `python3 -m http.server 8000`) and open `http://localhost:8000`.
 
+## Android app
+
+The Android project is in `app/`. It builds an installable debug APK with `gradle :app:assembleDebug` (Android SDK and Gradle 8.9 required). The GitHub Actions workflow builds the APK and attaches it as a downloadable workflow artifact.
+
+The app loads Eduvibe directly in Android WebView, keeps web navigation in the app, supports fullscreen video and pinch zoom, and sends PDF downloads to Android's Downloads flow. It requests internet access only; location, camera, and microphone are denied. Protected-media ID is allowed only for Eduvibe so the browser can attempt authorized DRM playback; this does not bypass DRM or guarantee the site's player supports WebView.
+
 ## Browser and site limitations
 
 - The portal is loaded directly from Eduvibe. The app does not proxy the site, alter its DRM, or provide or bypass license keys.
