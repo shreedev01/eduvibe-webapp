@@ -7,7 +7,7 @@ const fullscreenButton = document.querySelector("#fullscreen");
 const MIN_ZOOM = 0.75;
 const MAX_ZOOM = 1.5;
 const ZOOM_STEP = 0.1;
-let zoom = 1;
+let zoom = 1.23;
 
 function updateZoom(nextZoom) {
   zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(nextZoom * 100) / 100));

@@ -512,6 +512,12 @@
   }
 
   function createVideoLight() {
+    const mediaTargets = getMediaTargets();
+    mediaTargets.forEach((element) => {
+      element.style.scale = "1.23";
+      element.style.transformOrigin = "center center";
+    });
+
     if (!state.lightButton) {
       const wrapper = document.createElement("div");
       wrapper.id = "edu-video-tools";
@@ -549,7 +555,7 @@
       state.lightPanel = panel;
     }
 
-    const visible = getMediaTargets().length > 0;
+    const visible = mediaTargets.length > 0;
     state.lightButton.parentElement.style.display = visible ? "block" : "none";
     if (!visible && state.light !== 100) applyVideoLight(100);
   }
