@@ -2,8 +2,11 @@ package cc.eduvibe.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.DownloadManager;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.os.Bundle;
@@ -23,6 +26,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import androidx.browser.customtabs.CustomTabsIntent;
@@ -43,6 +48,8 @@ public final class MainActivity extends Activity {
     private static final String TAG = "Eduvibe";
 
     private WebView webView;
+    private WebView popupWebView;
+    private Dialog popupDialog;
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private int previousSystemUiVisibility;
@@ -68,6 +75,8 @@ public final class MainActivity extends Activity {
         settings.setLoadWithOverviewMode(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSupportMultipleWindows(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
@@ -79,6 +88,14 @@ public final class MainActivity extends Activity {
                 String url = uri.toString();
                 if (request.isForMainFrame()) {
                     chromeFallbackShown = false;
+                }
+                if (isMessagingLink(uri)) {
+                    openMessagingLink(uri);
+                    return true;
+                }
+                if (isGoogleAuthUrl(uri)) {
+                    openGoogleAuth(uri);
+                    return true;
                 }
                 if ("median".equalsIgnoreCase(uri.getScheme())) {
                     handleMedianCommand(uri);
@@ -97,6 +114,7 @@ public final class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (!isEduvibeUrl(Uri.parse(url))) return;
+                hidePortalFooter(view);
                 injectPdfTools(view);
             }
         });
@@ -117,23 +135,15 @@ public final class MainActivity extends Activity {
             }
 
             @Override
-            public void onPermissionRequest(PermissionRequest request) {
-                if (!isEduvibeOrigin(request.getOrigin())) {
-                    request.deny();
-                    return;
-                }
+            public boolean onCreateWindow(
+                    WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
+                if (!isUserGesture || popupWebView != null || isFinishing()) return false;
+                return createPopupWindow(resultMsg);
+            }
 
-                List<String> approvedResources = new ArrayList<>();
-                for (String resource : request.getResources()) {
-                    if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(resource)) {
-                        approvedResources.add(resource);
-                    }
-                }
-                if (approvedResources.isEmpty()) {
-                    request.deny();
-                } else {
-                    request.grant(approvedResources.toArray(new String[0]));
-                }
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                grantWebViewPermissions(request);
             }
 
             @Override
@@ -192,6 +202,177 @@ public final class MainActivity extends Activity {
                 && (normalized.contains("shaka")
                 || normalized.contains("drm")
                 || normalized.contains("key system")));
+    }
+
+    private void hidePortalFooter(WebView view) {
+        view.evaluateJavascript(
+                "(function(){"
+                        + "var id='edu-hide-portal-footer';"
+                        + "if(document.getElementById(id))return;"
+                        + "var style=document.createElement('style');"
+                        + "style.id=id;"
+                        + "style.textContent='footer,[class*=\"footer\" i],[id*=\"footer\" i]{display:none!important}';"
+                        + "(document.head||document.documentElement).appendChild(style);"
+                        + "})()",
+                null);
+    }
+
+    private boolean createPopupWindow(android.os.Message resultMsg) {
+        WebView popup = new WebView(this);
+        WebSettings settings = popup.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setSupportZoom(true);
+        settings.setBuiltInZoomControls(true);
+        settings.setDisplayZoomControls(false);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSupportMultipleWindows(false);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true);
+
+        popup.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (isMessagingLink(uri)) {
+                    openMessagingLink(uri);
+                    return true;
+                }
+                if (isGoogleAuthUrl(uri)) {
+                    openGoogleAuth(uri);
+                    return true;
+                }
+                if (isPdf(uri.toString())) {
+                    openPdfViewer(uri.toString(), true);
+                    closePopupWindow();
+                    return true;
+                }
+                String scheme = uri.getScheme();
+                return !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme));
+            }
+        });
+        popup.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onCloseWindow(WebView window) {
+                closePopupWindow();
+            }
+
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                grantWebViewPermissions(request);
+            }
+        });
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        Button closeButton = new Button(this);
+        closeButton.setText("Close");
+        closeButton.setOnClickListener(view -> closePopupWindow());
+        content.addView(closeButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(popup, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        Dialog dialog = new Dialog(this);
+        dialog.setContentView(content);
+        dialog.setOnDismissListener(ignored -> {
+            if (popupDialog == dialog) closePopupWindow();
+        });
+        popupWebView = popup;
+        popupDialog = dialog;
+
+        WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+        transport.setWebView(popup);
+        resultMsg.sendToTarget();
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        return true;
+    }
+
+    private void closePopupWindow() {
+        Dialog dialog = popupDialog;
+        WebView popup = popupWebView;
+        popupDialog = null;
+        popupWebView = null;
+        if (dialog != null && dialog.isShowing()) dialog.dismiss();
+        if (popup != null) {
+            popup.stopLoading();
+            popup.destroy();
+        }
+    }
+
+    private void grantWebViewPermissions(PermissionRequest request) {
+        if (!isEduvibeOrigin(request.getOrigin())) {
+            request.deny();
+            return;
+        }
+
+        List<String> approvedResources = new ArrayList<>();
+        for (String resource : request.getResources()) {
+            if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(resource)) {
+                approvedResources.add(resource);
+            }
+        }
+        if (approvedResources.isEmpty()) {
+            request.deny();
+        } else {
+            request.grant(approvedResources.toArray(new String[0]));
+        }
+    }
+
+    private boolean isMessagingLink(Uri uri) {
+        String scheme = uri.getScheme();
+        if ("tg".equalsIgnoreCase(scheme) || "whatsapp".equalsIgnoreCase(scheme)) return true;
+        if (!"https".equalsIgnoreCase(scheme)) return false;
+        String host = uri.getHost();
+        if (host == null) return false;
+        host = host.toLowerCase(Locale.ROOT);
+        return host.equals("t.me") || host.equals("telegram.me")
+                || host.equals("wa.me") || host.equals("whatsapp.com")
+                || host.equals("www.whatsapp.com") || host.equals("api.whatsapp.com");
+    }
+
+    private void openMessagingLink(Uri uri) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            if ("tg".equalsIgnoreCase(uri.getScheme())) {
+                intent.setPackage("org.telegram.messenger");
+            } else if ("whatsapp".equalsIgnoreCase(uri.getScheme())) {
+                intent.setPackage("com.whatsapp");
+            }
+            startActivity(intent);
+        } catch (ActivityNotFoundException exception) {
+            Toast.makeText(this, "Install Telegram or WhatsApp to open this link.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private boolean isGoogleAuthUrl(Uri uri) {
+        return "https".equalsIgnoreCase(uri.getScheme())
+                && "accounts.google.com".equalsIgnoreCase(uri.getHost());
+    }
+
+    private void openGoogleAuth(Uri uri) {
+        Toast.makeText(this,
+                "Google sign-in opened in Chrome. The website must return to Eduvibe to finish sign-in.",
+                Toast.LENGTH_LONG).show();
+        try {
+            CustomTabsIntent customTab = new CustomTabsIntent.Builder()
+                    .setShowTitle(true)
+                    .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                    .build();
+            customTab.intent.setPackage("com.android.chrome");
+            if (customTab.intent.resolveActivity(getPackageManager()) != null) {
+                customTab.launchUrl(this, uri);
+            } else {
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            }
+        } catch (ActivityNotFoundException exception) {
+            Toast.makeText(this, "No browser is available for Google sign-in.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void injectPdfTools(WebView view) {
@@ -394,6 +575,12 @@ public final class MainActivity extends Activity {
     public void onBackPressed() {
         if (fullscreenView != null) {
             hideFullscreen();
+        } else if (popupWebView != null) {
+            if (popupWebView.canGoBack()) {
+                popupWebView.goBack();
+            } else {
+                closePopupWindow();
+            }
         } else if (webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -403,6 +590,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        closePopupWindow();
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();
